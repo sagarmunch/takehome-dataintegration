@@ -17,13 +17,14 @@ def _goal_source_id(student_id: str, goal_num: str, goal_text: str) -> str:
     return f"{student_id}:{goal_num}:{text_hash}"
 
 
-def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[ValidationIssue], set[str], set[str]]:
+def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[ValidationIssue], set[str]]:
     """Parse SIRAS flat export CSV into canonical Students and Goals.
 
     Returns:
-        (valid_students, valid_goals, issues, rejected_student_ids, rejected_goal_ids)
-        Rejected IDs are source IDs present in the file but failed validation,
-        needed so the diff engine doesn't treat them as "disappeared".
+        (valid_students, valid_goals, issues, rejected_student_ids)
+        rejected_student_ids contains student IDs present in the file but
+        failed validation. The diff engine uses these to suppress inactivation
+        of both the student and all their previous goals.
     """
     issues = []
     student_map: dict[str, Student] = {}  # source_id -> Student
@@ -32,7 +33,6 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
     rejected_student_ids: set[str] = set()
     goals = []
     seen_goal_ids: set[str] = set()
-    rejected_goal_ids: set[str] = set()
 
     with open(filepath, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
@@ -52,7 +52,7 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
                 continue
 
             # Parse student info (deduplicate by source_id)
-            if source_id not in student_map:
+            if source_id not in student_map and source_id not in rejected_student_ids:
                 raw_name = row.get("Student Name", "").strip()
                 first_name, last_name = parse_name(raw_name)
 
@@ -77,12 +77,6 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
                         message=f"Row {row_num}: Cannot parse DOB '{raw_dob}' for {first_name} {last_name}",
                     ))
                     rejected_student_ids.add(source_id)
-                    # Still compute goal ID so it's marked rejected rather
-                    # than falsely inactivated in the diff
-                    goal_text = row.get("Goal Statement", "").strip()
-                    if goal_text:
-                        goal_num = row.get("Annual Goal #", "").strip()
-                        rejected_goal_ids.add(_goal_source_id(source_id, goal_num, goal_text))
                     continue
 
                 raw_grade = row.get("Grade", "").strip()
@@ -142,7 +136,7 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
                 student_map[source_id] = student
                 student_rows[source_id] = row_num
                 student_disabilities[source_id] = {raw_disability}
-            else:
+            elif source_id in student_map:
                 # Track disability variants for this student
                 raw_disability = row.get("Primary Disability", "").strip()
                 if raw_disability:
@@ -156,13 +150,8 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
                             message=f"Row {row_num}: Student {source_id} has inconsistent disability labels: {sorted(student_disabilities[source_id])}",
                         ))
 
-            # Skip goal parsing if student was quarantined, but still
-            # track the goal ID as rejected so it's not falsely inactivated
+            # Skip goal parsing if student was rejected
             if source_id not in student_map:
-                goal_text = row.get("Goal Statement", "").strip()
-                if goal_text:
-                    goal_num = row.get("Annual Goal #", "").strip()
-                    rejected_goal_ids.add(_goal_source_id(source_id, goal_num, goal_text))
                 continue
 
             # Parse goal
@@ -236,4 +225,4 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
             )
             goals.append(goal)
 
-    return list(student_map.values()), goals, issues, rejected_student_ids, rejected_goal_ids
+    return list(student_map.values()), goals, issues, rejected_student_ids

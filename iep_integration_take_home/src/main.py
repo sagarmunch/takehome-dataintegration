@@ -82,19 +82,21 @@ def process_siras() -> tuple[list, list, list[ValidationIssue]]:
 
     # Parse current
     curr_file = DATA_DIR / "siras_like" / "current" / "siras_flat_export_2026-06-01.csv"
-    curr_students, curr_goals, issues, rejected_student_ids, rejected_goal_ids = siras_parse(curr_file)
+    curr_students, curr_goals, issues, rejected_student_ids = siras_parse(curr_file)
     all_issues.extend(issues)
 
     # Parse previous
     prev_file = DATA_DIR / "siras_like" / "previous" / "siras_flat_export_2026-05-31.csv"
-    prev_students, prev_goals, _, _, _ = siras_parse(prev_file)
+    prev_students, prev_goals, _, _ = siras_parse(prev_file)
 
-    # Diff — pass rejected IDs so "present but invalid" records aren't
-    # treated as "disappeared"
+    # Diff — pass rejected student IDs so "present but invalid" records
+    # aren't treated as "disappeared". For goals, use rejected_owner_ids
+    # to suppress inactivation of all previous goals belonging to rejected
+    # students (we can't reconstruct their goal IDs from corrupted data).
     student_diff = diff_records(prev_students, curr_students, STUDENT_COMPARE_FIELDS,
                                 rejected_ids=rejected_student_ids)
     goal_diff = diff_records(prev_goals, curr_goals, GOAL_COMPARE_FIELDS,
-                             rejected_ids=rejected_goal_ids)
+                             rejected_owner_ids=rejected_student_ids)
 
     # Count rows read from CSV
     rows_read = _count_csv_rows(curr_file)

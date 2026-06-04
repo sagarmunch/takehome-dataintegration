@@ -28,7 +28,8 @@ GOAL_COMPARE_FIELDS = [
 
 
 def diff_records(previous: list, current: list, compare_fields: list[str],
-                 rejected_ids: set[str] | None = None) -> dict:
+                 rejected_ids: set[str] | None = None,
+                 rejected_owner_ids: set[str] | None = None) -> dict:
     """Compare previous vs current records by source_id.
 
     Args:
@@ -38,6 +39,11 @@ def diff_records(previous: list, current: list, compare_fields: list[str],
         rejected_ids: Source IDs that were present in the current file but
             rejected during validation. These should NOT be counted as
             "disappeared" — the record is still in the export, just invalid.
+        rejected_owner_ids: Student source IDs whose records were rejected.
+            Any previous record whose student_source_id is in this set will
+            be suppressed from inactivation. This handles the case where a
+            student's corruption makes it impossible to reconstruct their
+            goal IDs from current data.
 
     Returns:
         {
@@ -49,6 +55,7 @@ def diff_records(previous: list, current: list, compare_fields: list[str],
     prev_map = {r.source_id: r for r in previous}
     curr_map = {r.source_id: r for r in current}
     rejected_ids = rejected_ids or set()
+    rejected_owner_ids = rejected_owner_ids or set()
 
     created = []
     updated = []
@@ -62,8 +69,14 @@ def diff_records(previous: list, current: list, compare_fields: list[str],
             if changed:
                 updated.append((rec, changed))
 
-    for sid in prev_map:
+    for sid, rec in prev_map.items():
         if sid not in curr_map and sid not in rejected_ids:
+            # If the record has a student_source_id and that student was
+            # rejected, suppress inactivation — we can't know whether the
+            # goal is truly gone or just unreadable due to student corruption
+            owner_id = getattr(rec, "student_source_id", None)
+            if owner_id and owner_id in rejected_owner_ids:
+                continue
             inactivated.append(sid)
 
     return {
