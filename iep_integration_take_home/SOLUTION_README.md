@@ -1,0 +1,139 @@
+# IEP Data Integration — Solution
+
+## How to Run
+
+```bash
+cd iep_integration_take_home
+python3 -m src.main
+```
+
+All outputs are written to `output/`:
+
+| File | Description |
+|------|-------------|
+| `sync_summary_frontline.json` | Sync summary for frontline_like source |
+| `sync_summary_siras.json` | Sync summary for siras_like source |
+| `students.json` | Canonical student records (7 valid) |
+| `goals.json` | Canonical goal records (7 valid) |
+| `vector_documents.jsonl` | 14 embeddable vector documents |
+| `kg_nodes.csv` | 31 knowledge graph nodes |
+| `kg_edges.csv` | 29 knowledge graph edges |
+
+No external dependencies — stdlib only (`csv`, `json`, `dataclasses`, `pathlib`, `datetime`, `re`, `hashlib`).
+
+## Data Issues Detected
+
+**Frontline** — 4 critical errors, 12 warnings:
+- Row 8 missing `frontline_student_id` (Owen Diaz) → quarantined
+- FL-G-5004 missing `goal_text` → quarantined (but not falsely inactivated — see note below)
+- FL-G-5009 references non-existent student FL-9999 → quarantined
+- Row 8 missing `frontline_goal_id` → quarantined
+- FL-1001 appears twice (rows 2 & 7, different last names) → resolved by keeping latest timestamp (warning, not critical — deterministic resolution succeeded)
+- FL-G-5001 duplicate goal ID (rows 2 & 6, different goal text) → resolved by keeping latest timestamp (warning)
+- Grade format inconsistencies ("Grade 6", "04", "5th") → auto-normalized, warned
+- Disability abbreviations (SLD, OHI, AUT) → auto-normalized, warned
+- `casey.morgan(at)riverusd.org` → invalid email, warned
+- Maya Patel missing case_manager_email → warned
+- FL-G-5002 missing baseline → warned
+
+**SIRAS** — 2 critical errors, 6 warnings:
+- Kayden Brooks DOB = "not-a-date" → quarantined
+- Jamie Fox missing Local Student ID → quarantined
+- Harper Stone disability inconsistency across rows ("Autism Spectrum Disorder" vs "ASD") → warned
+- Name format "STONE, HARPER" → auto-normalized, warned
+- Priya Anand missing baseline → warned
+
+**Diff results:**
+- Frontline: FL-1006 new, FL-1001/FL-1002/FL-1003 updated, FL-1005 inactivated; FL-G-5003 and FL-G-5005 inactivated (2 goals)
+- SIRAS: SR-2003 (Priya) new, SR-2001 (Harper) updated, SR-2002 (Diego) inactivated
+
+**Note on "present but invalid" vs "disappeared":** FL-G-5004 is present in the current export but fails validation (missing goal_text). The diff engine does *not* treat this as "disappeared" — it tracks rejected IDs separately so a previously valid record isn't falsely inactivated just because the current version is corrupt. This matters because inactivating a record that's still in the export would lose data.
+
+---
+
+## Design Questions
+
+### 1. Required vs optional fields — critical errors vs warnings
+
+**Required fields** (missing = critical error, record quarantined):
+- `source_id` (student ID or goal ID) — without it we cannot deduplicate or link records
+- `goal_text` — a goal with no text is meaningless
+- `dob` must be parseable if present — an unparseable DOB like "not-a-date" signals corrupt data
+- Goal must reference an existing student — orphan goals are data integrity failures
+
+**Optional / degraded fields** (missing = warning, record still imported):
+- `case_manager_email` — useful but the student record is still valid without it
+- `baseline` — goals can be tracked without a baseline measurement
+- Format inconsistencies (grade, disability labels, name format) — the data is still usable after normalization
+
+**Deterministic duplicate resolution** (e.g., FL-1001 appearing twice, resolved by latest timestamp) is classified as a **warning**, not a critical error. The rationale: the pipeline handled it successfully and produced a valid record. A critical error means a record was quarantined — but here nothing was lost, we just picked the newer version. It's still worth flagging so operators can investigate why the source sent duplicates.
+
+The line I draw: **can a downstream consumer (teacher, case manager, AI feature) act on this record?** If missing a field makes the record unactionable or unlinkable, it's critical. If the record is usable but degraded, it's a warning.
+
+### 2. Identity and idempotency
+
+**Frontline** provides stable IDs (`frontline_student_id`, `frontline_goal_id`), so canonical IDs are `{district}:frontline:{source_id}`. Duplicates within a batch are resolved by keeping the row with the latest `frontline_last_modified_at` timestamp.
+
+**SIRAS** provides stable student IDs (`Local Student ID`) but no stable goal ID. `Annual Goal #` is not unique — Harper Stone has two Goal #2s (both Math, different text). I generate a goal identity using `{student_id}:{annual_goal_number}:{md5_hash_of_first_50_chars_of_goal_text)[:8]}`. This is deterministic for identical inputs, so re-runs on the same data produce the same IDs and don't create duplicates.
+
+**Known fragility**: This text-hash approach is a workaround, not a real solution. A typo fix or minor wording edit in the goal text changes the hash and creates a new ID — causing the old version to appear "inactivated" and the new version to appear "created." Changes after character 50 wouldn't change the ID at all, masking real updates. This is the single biggest reliability risk in the integration, and the right fix is asking the vendor for a stable `goal_id` column (see Q6).
+
+**Re-run safety**: Because IDs are derived from source data (not random), running the pipeline twice on the same input produces identical output. The diff engine compares by `source_id`, so re-runs correctly classify everything as "unchanged."
+
+### 3. Disappeared records — delete vs inactivate
+
+Records present in `previous/` but absent from `current/` are treated as **inactivated**, not deleted. This is a deliberate choice:
+
+- **Soft deletes preserve history.** A student disappearing from an export might mean they transferred, graduated, or the export filter changed — not that they never existed.
+- **Downstream consumers need to know.** A vector doc or graph node shouldn't silently vanish; it should be marked inactive so queries can filter appropriately.
+- **It's reversible.** If the record reappears in the next export (e.g., export filter was wrong), we just flip it back to active.
+
+In the sync summary, disappeared records are counted under `studentsInactivated` / `goalsInactivated`. In production, I'd add an `inactivated_at` timestamp and a `record_status: "inactive"` field.
+
+### 4. Vector DB vs knowledge graph — what goes where and why
+
+**Vector DB** stores unstructured text for semantic search and retrieval-augmented generation (RAG):
+- **Student profiles**: natural language summaries combining name, grade, disability, accommodations, case manager — useful for "find students like X" queries
+- **Goal text + baseline**: the richest unstructured content in the dataset — useful for "find similar goals" or "suggest a goal for a student with X profile"
+- Each document gets a deterministic `document_id` (e.g., `RIVER_USD:student:FL-1001:profile`) so re-runs upsert rather than duplicate
+- Metadata (district, grade, disability) enables filtered vector search
+
+**Knowledge graph** stores structured relationships for traversal queries:
+- **Student → Goal**: "what goals does this student have?"
+- **Staff → Student**: "which students does Jordan Lee manage?"
+- **Student → Accommodation**: "which students have extended time?" or "what accommodations does this student have?"
+- These are questions where you need exact relational lookups, not fuzzy semantic similarity
+
+**The split**: if the question is "find me something *similar*," use vectors. If the question is "show me the *exact* relationships," use the graph. Goal *text* goes in vectors; the *fact that student X has goal Y* goes in the graph.
+
+### 5. What to generalize after 2–3 more districts
+
+**Would generalize:**
+- **Parser registry / config-driven mapping**: Each source system gets a config file that maps column names → canonical fields, specifies date formats, delimiter patterns, and ID generation strategy. New districts become config, not code.
+- **Normalizer dictionaries**: The disability and goal area mappings would move to external lookup tables that ops can update without code changes.
+- **Validation rule engine**: Rules like "field X is required" or "field Y must match regex Z" would become declarative config rather than if-statements.
+- **Batch orchestration**: Scheduling, SFTP download, retry logic, alerting on critical errors.
+
+**Intentionally not built yet:**
+- No database — JSON/CSV output is sufficient to prove the data model works
+- No SFTP/scheduling — the assignment says to assume files are already downloaded
+- No cross-source deduplication (matching FL-1001 to SR-2001 if they're the same student) — this is a major feature that needs careful design around match confidence
+- No embedding API calls — we emit the documents, actual embedding is a deployment concern
+- No UI for reviewing quarantined records — would be important in production
+
+### 6. What I'd push back on with the district or vendor
+
+- **SIRAS: no stable goal ID.** I'd ask the vendor to add a unique `goal_id` column. Deriving identity from text hashes is fragile — a typo fix changes the ID. This is the single biggest reliability risk in the current integration.
+- **SIRAS: "not-a-date" in DOB.** This suggests the export has no validation. I'd ask: is this a one-off data entry error, or does the system allow free-text dates? If the latter, we need the vendor to enforce date formatting at export time.
+- **Frontline: duplicate IDs in the same batch.** FL-1001 appearing twice with different last names suggests either a data entry error or a merge/split that wasn't properly handled. I'd ask the district to clarify whether this is a name change (expected) or a data corruption (fix at source).
+- **Inconsistent disability labels across sources.** "SLD" vs "Specific Learning Disability" vs "Specific learning disability" — I'd push for the vendor to use IDEA disability category codes or at minimum a controlled vocabulary.
+- **Missing case manager emails.** If we need to notify case managers, we need reliable contact info. I'd ask the district to require email in their IEP system.
+- **Export timing.** Both sources export at different times (frontline at 08:00 UTC, SIRAS at 22:00 UTC). I'd confirm whether we should treat these as the same logical snapshot or handle them as independent.
+
+### 7. AI tools usage
+
+I used Claude Code (Anthropic's CLI) to assist with implementation. My process:
+- **Planning**: I designed the canonical model, identified all data quality issues, and planned the architecture before generating any code
+- **Review**: I examined every CSV file manually to identify the data issues, then verified the code correctly detects each one
+- **Testing**: I ran the pipeline and verified all output files against expectations — checking that the right records were quarantined, warnings were correctly classified, diff counts matched, and output formats matched the provided schemas
+- **Modifications**: I adjusted normalizer mappings, validation logic, and edge cases based on what I observed in the actual data (e.g., the SIRAS duplicate Goal #2 disambiguation strategy)
