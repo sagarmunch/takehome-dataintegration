@@ -1,5 +1,5 @@
 {
-  "batchId": "sr-4d368354",
+  "batchId": "sr-3310d6ad",
   "sourceSystem": "siras_like",
   "status": "applied_with_warnings",
   "files": [
@@ -53,13 +53,13 @@
       "code": "DISABILITY_MISMATCH",
       "entityType": "student",
       "row": 3,
-      "message": "Row 3: Student SR-2001 has inconsistent disability labels: {'ASD', 'Autism Spectrum Disorder'}"
+      "message": "Row 3: Student SR-2001 has inconsistent disability labels: ['ASD', 'Autism Spectrum Disorder']"
     },
     {
       "code": "DISABILITY_MISMATCH",
       "entityType": "student",
       "row": 4,
-      "message": "Row 4: Student SR-2001 has inconsistent disability labels: {'ASD', 'Autism Spectrum Disorder'}"
+      "message": "Row 4: Student SR-2001 has inconsistent disability labels: ['ASD', 'Autism Spectrum Disorder']"
     },
     {
       "code": "INCONSISTENT_GRADE_FORMAT",

@@ -95,7 +95,7 @@ In the sync summary, disappeared records are counted under `studentsInactivated`
 **Vector DB** stores unstructured text for semantic search and retrieval-augmented generation (RAG):
 - **Student profiles**: natural language summaries combining name, grade, disability, accommodations, case manager — useful for "find students like X" queries
 - **Goal text + baseline**: the richest unstructured content in the dataset — useful for "find similar goals" or "suggest a goal for a student with X profile"
-- Each document gets a deterministic `document_id` (e.g., `RIVER_USD:student:FL-1001:profile`) so re-runs upsert rather than duplicate
+- Each document gets a deterministic `document_id` (e.g., `frontline_like:RIVER_USD:student:FL-1001:profile`) so re-runs upsert rather than duplicate
 - Metadata (district, grade, disability) enables filtered vector search
 
 **Knowledge graph** stores structured relationships for traversal queries:

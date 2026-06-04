@@ -77,6 +77,12 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
                         message=f"Row {row_num}: Cannot parse DOB '{raw_dob}' for {first_name} {last_name}",
                     ))
                     rejected_student_ids.add(source_id)
+                    # Still compute goal ID so it's marked rejected rather
+                    # than falsely inactivated in the diff
+                    goal_text = row.get("Goal Statement", "").strip()
+                    if goal_text:
+                        goal_num = row.get("Annual Goal #", "").strip()
+                        rejected_goal_ids.add(_goal_source_id(source_id, goal_num, goal_text))
                     continue
 
                 raw_grade = row.get("Grade", "").strip()
@@ -147,11 +153,16 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
                             code="DISABILITY_MISMATCH",
                             entity_type="student",
                             row=row_num,
-                            message=f"Row {row_num}: Student {source_id} has inconsistent disability labels: {student_disabilities[source_id]}",
+                            message=f"Row {row_num}: Student {source_id} has inconsistent disability labels: {sorted(student_disabilities[source_id])}",
                         ))
 
-            # Skip goal parsing if student was quarantined
+            # Skip goal parsing if student was quarantined, but still
+            # track the goal ID as rejected so it's not falsely inactivated
             if source_id not in student_map:
+                goal_text = row.get("Goal Statement", "").strip()
+                if goal_text:
+                    goal_num = row.get("Annual Goal #", "").strip()
+                    rejected_goal_ids.add(_goal_source_id(source_id, goal_num, goal_text))
                 continue
 
             # Parse goal
