@@ -1,0 +1,6 @@
+district_id,school_year,frontline_student_id,sis_student_id,state_student_id,first_name,last_name,dob,grade_level,school_name,iep_status,primary_disability_category,case_manager_name,case_manager_email,accommodations,frontline_last_modified_at,record_status
+RIVER_USD,2026-2027,FL-1001,SIS-7001,ST-9001,Ava,Nguyen,2014-10-02,6,River Bend Middle School,Active,Specific Learning Disability,Jordan Lee,jordan.lee@riverusd.org,Extended time | Preferential seating,2026-05-30T09:00:00Z,active
+RIVER_USD,2026-2027,FL-1002,SIS-7002,ST-9002,Liam,Carter,2016-03-15,4,Maple Grove Elementary,Active,Other Health Impairment,Priya Shah,priya.shah@riverusd.org,Extended time | Frequent breaks,2026-05-30T09:05:00Z,active
+RIVER_USD,2026-2027,FL-1003,SIS-7003,ST-9003,Maya,Patel,2015-07-21,5,Maple Grove Elementary,Active,Autism,Jordan Lee,jordan.lee@riverusd.org,Visual schedule | Noise-reducing headphones,2026-05-30T09:10:00Z,active
+RIVER_USD,2026-2027,FL-1004,SIS-7004,ST-9004,Noah,Kim,2017-01-09,3,Maple Grove Elementary,Active,Specific Learning Disability,Priya Shah,priya.shah@riverusd.org,Text-to-speech | Extended time,2026-05-30T09:15:00Z,active
+RIVER_USD,2026-2027,FL-1005,SIS-7005,ST-9005,Sofia,Reyes,2013-11-28,7,River Bend Middle School,Active,Other Health Impairment,Jordan Lee,jordan.lee@riverusd.org,Frequent breaks | Preferential seating,2026-05-30T09:20:00Z,active

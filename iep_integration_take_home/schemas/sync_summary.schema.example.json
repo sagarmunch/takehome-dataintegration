@@ -1,0 +1,42 @@
+{
+  "batchId": "string",
+  "sourceSystem": "frontline_like | siras_like",
+  "status": "applied | applied_with_warnings | failed | quarantined",
+  "files": [
+    {
+      "path": "string",
+      "rowsRead": "number"
+    }
+  ],
+  "counts": {
+    "studentsRead": "number",
+    "studentsValid": "number",
+    "studentsInvalid": "number",
+    "goalsRead": "number",
+    "goalsValid": "number",
+    "goalsInvalid": "number",
+    "studentsCreated": "number",
+    "studentsUpdated": "number",
+    "studentsInactivated": "number",
+    "goalsCreated": "number",
+    "goalsUpdated": "number",
+    "goalsInactivated": "number"
+  },
+  "criticalErrors": [
+    {
+      "code": "string",
+      "entityType": "student|goal|file",
+      "row": "number|null",
+      "message": "string"
+    }
+  ],
+  "warnings": [
+    {
+      "code": "string",
+      "entityType": "student|goal|file",
+      "row": "number|null",
+      "message": "string"
+    }
+  ],
+  "quarantineReasons": ["string"]
+}
