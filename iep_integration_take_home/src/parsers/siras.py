@@ -17,14 +17,22 @@ def _goal_source_id(student_id: str, goal_num: str, goal_text: str) -> str:
     return f"{student_id}:{goal_num}:{text_hash}"
 
 
-def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[ValidationIssue]]:
-    """Parse SIRAS flat export CSV into canonical Students and Goals."""
+def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[ValidationIssue], set[str], set[str]]:
+    """Parse SIRAS flat export CSV into canonical Students and Goals.
+
+    Returns:
+        (valid_students, valid_goals, issues, rejected_student_ids, rejected_goal_ids)
+        Rejected IDs are source IDs present in the file but failed validation,
+        needed so the diff engine doesn't treat them as "disappeared".
+    """
     issues = []
     student_map: dict[str, Student] = {}  # source_id -> Student
     student_rows: dict[str, int] = {}  # source_id -> first row seen
     student_disabilities: dict[str, set[str]] = {}  # track disability variants
+    rejected_student_ids: set[str] = set()
     goals = []
     seen_goal_ids: set[str] = set()
+    rejected_goal_ids: set[str] = set()
 
     with open(filepath, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
@@ -68,8 +76,7 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
                         row=row_num,
                         message=f"Row {row_num}: Cannot parse DOB '{raw_dob}' for {first_name} {last_name}",
                     ))
-                    # Still create student but with None DOB — mark as critical
-                    # Actually skip this student entirely per plan
+                    rejected_student_ids.add(source_id)
                     continue
 
                 raw_grade = row.get("Grade", "").strip()
@@ -218,4 +225,4 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
             )
             goals.append(goal)
 
-    return list(student_map.values()), goals, issues
+    return list(student_map.values()), goals, issues, rejected_student_ids, rejected_goal_ids

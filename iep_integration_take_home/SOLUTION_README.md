@@ -76,9 +76,9 @@ The line I draw: **can a downstream consumer (teacher, case manager, AI feature)
 
 **SIRAS** provides stable student IDs (`Local Student ID`) but no stable goal ID. `Annual Goal #` is not unique — Harper Stone has two Goal #2s (both Math, different text). I generate a goal identity using `{student_id}:{annual_goal_number}:{md5_hash_of_first_50_chars_of_goal_text)[:8]}`. This is deterministic for identical inputs, so re-runs on the same data produce the same IDs and don't create duplicates.
 
-**Known fragility**: This text-hash approach is a workaround, not a real solution. A typo fix or minor wording edit in the goal text changes the hash and creates a new ID — causing the old version to appear "inactivated" and the new version to appear "created." Changes after character 50 wouldn't change the ID at all, masking real updates. This is the single biggest reliability risk in the integration, and the right fix is asking the vendor for a stable `goal_id` column (see Q6).
+**Known fragility**: This text-hash approach is a workaround, not a real solution. A typo fix or minor wording edit in the first 50 characters changes the hash and creates a new ID — causing the old version to appear "inactivated" and the new version to appear "created" (a false create/inactivate pair). Two genuinely different goals that share the same first 50 characters could also collide into the same ID. Note that changes *after* character 50 are still detected by the diff engine (which compares full `goal_text`), so updates aren't masked — only identity is affected. This is the single biggest reliability risk in the integration, and the right fix is asking the vendor for a stable `goal_id` column (see Q6).
 
-**Re-run safety**: Because IDs are derived from source data (not random), running the pipeline twice on the same input produces identical output. The diff engine compares by `source_id`, so re-runs correctly classify everything as "unchanged."
+**Re-run safety**: Canonical IDs and vector document IDs are deterministic (derived from source data, not random), so re-runs on the same input produce the same records and the diff engine classifies everything as "unchanged." Batch summary IDs (`batchId`) are intentionally unique per run for audit trail purposes.
 
 ### 3. Disappeared records — delete vs inactivate
 

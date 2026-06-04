@@ -10,8 +10,9 @@ def write_vector_documents(students: list[Student], goals: list[Goal], output_di
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / "vector_documents.jsonl"
 
-    # Build student lookup for goal docs
-    student_map = {s.source_id: s for s in students}
+    # Build student lookup for goal docs, keyed by (source_system, district_id, source_id)
+    # to avoid collisions across sources/districts
+    student_map = {(s.source_system, s.district_id, s.source_id): s for s in students}
 
     with open(path, "w", encoding="utf-8") as f:
         # Student profile documents
@@ -24,7 +25,7 @@ def write_vector_documents(students: list[Student], goals: list[Goal], output_di
                 f"Accommodations: {accom_text}."
             )
             doc = {
-                "document_id": f"{s.district_id}:student:{s.source_id}:profile",
+                "document_id": f"{s.source_system}:{s.district_id}:student:{s.source_id}:profile",
                 "source_system": s.source_system,
                 "entity_type": "student_profile",
                 "source_id": s.source_id,
@@ -41,7 +42,7 @@ def write_vector_documents(students: list[Student], goals: list[Goal], output_di
 
         # Goal documents
         for g in goals:
-            student = student_map.get(g.student_source_id)
+            student = student_map.get((g.source_system, g.district_id, g.student_source_id))
             student_name = f"{student.first_name} {student.last_name}" if student else "Unknown"
             baseline_text = f" Baseline: {g.baseline}" if g.baseline else ""
             text = (
@@ -49,7 +50,7 @@ def write_vector_documents(students: list[Student], goals: list[Goal], output_di
                 f"{g.goal_text}{baseline_text}"
             )
             doc = {
-                "document_id": f"{g.district_id}:goal:{g.source_id}",
+                "document_id": f"{g.source_system}:{g.district_id}:goal:{g.source_id}",
                 "source_system": g.source_system,
                 "entity_type": "iep_goal",
                 "source_id": g.source_id,

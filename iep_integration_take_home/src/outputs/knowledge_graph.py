@@ -15,14 +15,15 @@ def write_knowledge_graph(students: list[Student], goals: list[Goal], output_dir
     """Write KG nodes and edges CSVs."""
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    student_map = {s.source_id: s for s in students}
+    # Key by (source_system, district_id, source_id) to avoid cross-source collisions
+    student_map = {(s.source_system, s.district_id, s.source_id): s for s in students}
     nodes = []
     edges = []
     seen_nodes = set()
 
     for s in students:
-        # Student node
-        node_id = f"student:{s.district_id}:{s.source_id}"
+        # Student node — include source_system in node_id for uniqueness
+        node_id = f"student:{s.source_system}:{s.district_id}:{s.source_id}"
         if node_id not in seen_nodes:
             nodes.append({
                 "node_id": node_id,
@@ -35,9 +36,9 @@ def write_knowledge_graph(students: list[Student], goals: list[Goal], output_dir
 
         # Staff node + edge
         if s.case_manager_email:
-            staff_id = f"staff:{s.district_id}:{s.case_manager_email}"
+            staff_id = f"staff:{s.source_system}:{s.district_id}:{s.case_manager_email}"
         else:
-            staff_id = f"staff:{s.district_id}:{_slugify(s.case_manager_name)}"
+            staff_id = f"staff:{s.source_system}:{s.district_id}:{_slugify(s.case_manager_name)}"
         if staff_id not in seen_nodes:
             nodes.append({
                 "node_id": staff_id,
@@ -57,7 +58,7 @@ def write_knowledge_graph(students: list[Student], goals: list[Goal], output_dir
         # Accommodation nodes + edges
         for accom in s.accommodations:
             accom_slug = _slugify(accom)
-            accom_id = f"accommodation:{s.district_id}:{accom_slug}"
+            accom_id = f"accommodation:{s.source_system}:{s.district_id}:{accom_slug}"
             if accom_id not in seen_nodes:
                 nodes.append({
                     "node_id": accom_id,
@@ -76,7 +77,7 @@ def write_knowledge_graph(students: list[Student], goals: list[Goal], output_dir
 
     for g in goals:
         # Goal node
-        goal_node_id = f"goal:{g.district_id}:{g.source_id}"
+        goal_node_id = f"goal:{g.source_system}:{g.district_id}:{g.source_id}"
         if goal_node_id not in seen_nodes:
             nodes.append({
                 "node_id": goal_node_id,
@@ -88,9 +89,9 @@ def write_knowledge_graph(students: list[Student], goals: list[Goal], output_dir
             seen_nodes.add(goal_node_id)
 
         # Student → Goal edge
-        student = student_map.get(g.student_source_id)
+        student = student_map.get((g.source_system, g.district_id, g.student_source_id))
         if student:
-            student_node_id = f"student:{g.district_id}:{g.student_source_id}"
+            student_node_id = f"student:{g.source_system}:{g.district_id}:{g.student_source_id}"
             edges.append({
                 "from_node_id": student_node_id,
                 "edge_type": "HAS_GOAL",
