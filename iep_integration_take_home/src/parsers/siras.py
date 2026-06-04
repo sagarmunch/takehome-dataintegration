@@ -3,7 +3,7 @@
 import csv
 import hashlib
 from pathlib import Path
-from ..models import Student, Goal, ValidationIssue
+from ..models import Student, Goal, ValidationIssue, MalformedRecord
 from ..normalizers import (
     normalize_grade, normalize_disability, normalize_goal_area,
     normalize_accommodations, parse_name, parse_date, parse_case_manager,
@@ -17,16 +17,14 @@ def _goal_source_id(student_id: str, goal_num: str, goal_text: str) -> str:
     return f"{student_id}:{goal_num}:{text_hash}"
 
 
-def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[ValidationIssue], set[str]]:
+def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[ValidationIssue], list[MalformedRecord]]:
     """Parse SIRAS flat export CSV into canonical Students and Goals.
 
     Returns:
-        (valid_students, valid_goals, issues, rejected_student_ids)
-        rejected_student_ids contains student IDs present in the file but
-        failed validation. The diff engine uses these to suppress inactivation
-        of both the student and all their previous goals.
+        (valid_students, valid_goals, issues, malformed)
     """
     issues = []
+    malformed = []
     student_map: dict[str, Student] = {}  # source_id -> Student
     student_rows: dict[str, int] = {}  # source_id -> first row seen
     student_disabilities: dict[str, set[str]] = {}  # track disability variants
@@ -49,6 +47,22 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
                     row=row_num,
                     message=f"Row {row_num}: Missing Local Student ID for {row.get('Student Name', '')}",
                 ))
+                malformed.append(MalformedRecord(
+                    source_system="siras_like",
+                    entity_type="student",
+                    row=row_num,
+                    reason_code="MISSING_STUDENT_ID",
+                    reason_message=f"Row {row_num}: Missing Local Student ID for {row.get('Student Name', '')}",
+                    raw_data=dict(row),
+                ))
+                malformed.append(MalformedRecord(
+                    source_system="siras_like",
+                    entity_type="goal",
+                    row=row_num,
+                    reason_code="MISSING_STUDENT_ID",
+                    reason_message=f"Row {row_num}: Goal cannot be linked — student has no Local Student ID",
+                    raw_data=dict(row),
+                ))
                 continue
 
             # Parse student info (deduplicate by source_id)
@@ -70,14 +84,12 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
                 dob = parse_date(raw_dob)
                 if raw_dob and dob is None:
                     issues.append(ValidationIssue(
-                        severity="critical",
+                        severity="warning",
                         code="UNPARSEABLE_DOB",
                         entity_type="student",
                         row=row_num,
                         message=f"Row {row_num}: Cannot parse DOB '{raw_dob}' for {first_name} {last_name}",
                     ))
-                    rejected_student_ids.add(source_id)
-                    continue
 
                 raw_grade = row.get("Grade", "").strip()
                 grade = normalize_grade(raw_grade)
@@ -225,4 +237,4 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
             )
             goals.append(goal)
 
-    return list(student_map.values()), goals, issues, rejected_student_ids
+    return list(student_map.values()), goals, issues, malformed

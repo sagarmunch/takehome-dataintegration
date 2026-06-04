@@ -23,6 +23,12 @@ accommodation:siras_like:0612345:calculator,Accommodation,siras_like,calculator,
 student:siras_like:0612345:SR-2003,Student,siras_like,SR-2003,Priya Anand
 staff:siras_like:0612345:taylor-brooks,Staff,siras_like,taylor-brooks,Taylor Brooks
 accommodation:siras_like:0612345:text-to-speech,Accommodation,siras_like,text-to-speech,Text-to-speech
+student:siras_like:0612345:SR-2004,Student,siras_like,SR-2004,Kayden Brooks
+staff:siras_like:0612345:sam.rivera@bayview.example.org,Staff,siras_like,sam.rivera@bayview.example.org,Sam Rivera
+accommodation:siras_like:0612345:frequent-breaks,Accommodation,siras_like,frequent-breaks,Frequent breaks
+student:frontline_like:RIVER_USD:FL-1005,Student,frontline_like,FL-1005,Sofia Reyes
+student:siras_like:0612345:SR-2002,Student,siras_like,SR-2002,Diego Ramirez
+accommodation:siras_like:0612345:preferential-seating,Accommodation,siras_like,preferential-seating,Preferential seating
 goal:frontline_like:RIVER_USD:FL-G-5001,Goal,frontline_like,FL-G-5001,Reading goal
 goal:frontline_like:RIVER_USD:FL-G-5002,Goal,frontline_like,FL-G-5002,Math goal
 goal:frontline_like:RIVER_USD:FL-G-5006,Goal,frontline_like,FL-G-5006,Math goal
@@ -30,3 +36,7 @@ goal:siras_like:0612345:SR-2001:1:fb9c8360,Goal,siras_like,SR-2001:1:fb9c8360,Re
 goal:siras_like:0612345:SR-2001:2:1555ba48,Goal,siras_like,SR-2001:2:1555ba48,Math goal
 goal:siras_like:0612345:SR-2001:2:e5c8cdb9,Goal,siras_like,SR-2001:2:e5c8cdb9,Math goal
 goal:siras_like:0612345:SR-2003:1:e5f9ded6,Goal,siras_like,SR-2003:1:e5f9ded6,Reading goal
+goal:siras_like:0612345:SR-2004:1:5d444821,Goal,siras_like,SR-2004:1:5d444821,Math goal
+goal:frontline_like:RIVER_USD:FL-G-5003,Goal,frontline_like,FL-G-5003,Behavior goal
+goal:frontline_like:RIVER_USD:FL-G-5005,Goal,frontline_like,FL-G-5005,Writing goal
+goal:siras_like:0612345:SR-2002:1:1b1a7035,Goal,siras_like,SR-2002:1:1b1a7035,Behavior goal

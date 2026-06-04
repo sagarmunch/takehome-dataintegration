@@ -51,3 +51,13 @@ class ValidationIssue:
     entity_type: str  # "student" or "goal"
     row: Optional[int]
     message: str
+
+
+@dataclass
+class MalformedRecord:
+    source_system: str
+    entity_type: str        # "student" or "goal"
+    row: Optional[int]
+    reason_code: str        # e.g. "MISSING_STUDENT_ID", "MISSING_GOAL_ID"
+    reason_message: str
+    raw_data: dict          # the original CSV row as-is

@@ -1,5 +1,5 @@
 {
-  "batchId": "sr-b3f72255",
+  "batchId": "sr-cdc585c7",
   "sourceSystem": "siras_like",
   "status": "applied_with_warnings",
   "files": [
@@ -10,25 +10,19 @@
   ],
   "counts": {
     "studentsRead": 4,
-    "studentsValid": 2,
-    "studentsInvalid": 2,
+    "studentsValid": 3,
+    "studentsInvalid": 1,
     "goalsRead": 6,
-    "goalsValid": 4,
-    "goalsInvalid": 2,
-    "studentsCreated": 1,
+    "goalsValid": 5,
+    "goalsInvalid": 1,
+    "studentsCreated": 2,
     "studentsUpdated": 1,
     "studentsInactivated": 1,
-    "goalsCreated": 2,
+    "goalsCreated": 3,
     "goalsUpdated": 2,
     "goalsInactivated": 1
   },
   "criticalErrors": [
-    {
-      "code": "UNPARSEABLE_DOB",
-      "entityType": "student",
-      "row": 6,
-      "message": "Row 6: Cannot parse DOB 'not-a-date' for Kayden Brooks"
-    },
     {
       "code": "MISSING_STUDENT_ID",
       "entityType": "student",
@@ -72,10 +66,33 @@
       "entityType": "goal",
       "row": 5,
       "message": "Row 5: Missing baseline for goal SR-2003:1:e5f9ded6"
+    },
+    {
+      "code": "UNPARSEABLE_DOB",
+      "entityType": "student",
+      "row": 6,
+      "message": "Row 6: Cannot parse DOB 'not-a-date' for Kayden Brooks"
+    },
+    {
+      "code": "INCONSISTENT_GRADE_FORMAT",
+      "entityType": "student",
+      "row": 6,
+      "message": "Row 6: Grade '5th' normalized to 5"
+    },
+    {
+      "code": "INCONSISTENT_DISABILITY_LABEL",
+      "entityType": "student",
+      "row": 6,
+      "message": "Row 6: Disability 'SLD' normalized to 'Specific Learning Disability'"
+    },
+    {
+      "code": "FUTURE_START_DATE",
+      "entityType": "goal",
+      "row": 6,
+      "message": "Row 6: Goal start date 2026-08-20 is after export date"
     }
   ],
   "quarantineReasons": [
-    "Row 6: Cannot parse DOB 'not-a-date' for Kayden Brooks",
     "Row 7: Missing Local Student ID for Jamie Fox"
   ]
 }

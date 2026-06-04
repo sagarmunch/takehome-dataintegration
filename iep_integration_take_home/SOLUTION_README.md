@@ -13,21 +13,22 @@ All outputs are written to `output/`:
 |------|-------------|
 | `sync_summary_frontline.json` | Sync summary for frontline_like source |
 | `sync_summary_siras.json` | Sync summary for siras_like source |
-| `students.json` | Canonical student records (7 valid) |
-| `goals.json` | Canonical goal records (7 valid) |
-| `vector_documents.jsonl` | 14 embeddable vector documents |
-| `kg_nodes.csv` | 31 knowledge graph nodes |
-| `kg_edges.csv` | 29 knowledge graph edges |
+| `students.json` | Canonical student records (8 active + 2 inactive = 10 total) |
+| `goals.json` | Canonical goal records (8 active + 3 inactive = 11 total) |
+| `malformed_records.json` | 6 records dropped due to missing identity — raw CSV data for operator inspection |
+| `vector_documents.jsonl` | 21 embeddable vector documents |
+| `kg_nodes.csv` | 41 knowledge graph nodes |
+| `kg_edges.csv` | 42 knowledge graph edges |
 
 No external dependencies — stdlib only (`csv`, `json`, `dataclasses`, `pathlib`, `datetime`, `re`, `hashlib`).
 
 ## Data Issues Detected
 
 **Frontline** — 4 critical errors, 12 warnings:
-- Row 8 missing `frontline_student_id` (Owen Diaz) → quarantined
-- FL-G-5004 missing `goal_text` → quarantined (but not falsely inactivated — see note below)
-- FL-G-5009 references non-existent student FL-9999 → quarantined
-- Row 8 missing `frontline_goal_id` → quarantined
+- Row 8 missing `frontline_student_id` (Owen Diaz) → malformed record (dropped)
+- FL-G-5004 missing `goal_text` → malformed record (but not falsely inactivated — see note below)
+- FL-G-5009 references non-existent student FL-9999 → malformed record
+- Row 8 missing `frontline_goal_id` → malformed record
 - FL-1001 appears twice (rows 2 & 7, different last names) → resolved by keeping latest timestamp (warning, not critical — deterministic resolution succeeded)
 - FL-G-5001 duplicate goal ID (rows 2 & 6, different goal text) → resolved by keeping latest timestamp (warning)
 - Grade format inconsistencies ("Grade 6", "04", "5th") → auto-normalized, warned
@@ -36,18 +37,25 @@ No external dependencies — stdlib only (`csv`, `json`, `dataclasses`, `pathlib
 - Maya Patel missing case_manager_email → warned
 - FL-G-5002 missing baseline → warned
 
-**SIRAS** — 2 critical errors, 6 warnings:
-- Kayden Brooks DOB = "not-a-date" → quarantined
-- Jamie Fox missing Local Student ID → quarantined
-- Harper Stone disability inconsistency across rows ("Autism Spectrum Disorder" vs "ASD") → warned
+**SIRAS** — 1 critical error, 10 warnings:
+- Jamie Fox missing Local Student ID → malformed record (dropped)
+- Kayden Brooks DOB = "not-a-date" → warning, imported with `dob: null`
+- Kayden Brooks goal start date 2026-08-20 is after export date → warned
+- Harper Stone disability inconsistency across rows ("Autism Spectrum Disorder" vs "ASD") → warned (flagged on each subsequent row)
 - Name format "STONE, HARPER" → auto-normalized, warned
+- Disability abbreviations (ASD, SLD) → auto-normalized, warned
+- Grade format inconsistencies ("06", "5th") → auto-normalized, warned
 - Priya Anand missing baseline → warned
 
 **Diff results:**
-- Frontline: FL-1006 new, FL-1001/FL-1002/FL-1003 updated, FL-1005 inactivated; FL-G-5003 and FL-G-5005 inactivated (2 goals)
-- SIRAS: SR-2003 (Priya) new, SR-2001 (Harper) updated, SR-2002 (Diego) inactivated
+- Frontline students: FL-1006 new, FL-1001/FL-1002/FL-1003 updated, FL-1005 (Sofia) inactivated
+- Frontline goals: 3 updated, FL-G-5003 and FL-G-5005 inactivated
+- SIRAS students: SR-2003 (Priya) and SR-2004 (Kayden) new, SR-2001 (Harper) updated, SR-2002 (Diego) inactivated
+- SIRAS goals: 3 new (Priya's + Kayden's), 2 updated, 1 inactivated (Diego's)
 
 **Note on "present but invalid" vs "disappeared":** FL-G-5004 is present in the current export but fails validation (missing goal_text). The diff engine does *not* treat this as "disappeared" — it tracks rejected IDs separately so a previously valid record isn't falsely inactivated just because the current version is corrupt. This matters because inactivating a record that's still in the export would lose data.
+
+**Malformed records:** Records that fail critical validation (missing source_id, missing goal_text, orphan goals) are written to `malformed_records.json` with the full original CSV row data, giving operators visibility into what was dropped and why.
 
 ---
 
@@ -55,13 +63,13 @@ No external dependencies — stdlib only (`csv`, `json`, `dataclasses`, `pathlib
 
 ### 1. Required vs optional fields — critical errors vs warnings
 
-**Required fields** (missing = critical error, record quarantined):
+**Required fields** (missing = critical error, record dropped as malformed):
 - `source_id` (student ID or goal ID) — without it we cannot deduplicate or link records
 - `goal_text` — a goal with no text is meaningless
-- `dob` must be parseable if present — an unparseable DOB like "not-a-date" signals corrupt data
 - Goal must reference an existing student — orphan goals are data integrity failures
 
 **Optional / degraded fields** (missing = warning, record still imported):
+- `dob` — an unparseable DOB like "not-a-date" is a data quality issue to flag for the vendor, but the student's identity is their source_id, not their DOB. The student is imported with `dob: null`.
 - `case_manager_email` — useful but the student record is still valid without it
 - `baseline` — goals can be tracked without a baseline measurement
 - Format inconsistencies (grade, disability labels, name format) — the data is still usable after normalization
@@ -88,7 +96,9 @@ Records present in `previous/` but absent from `current/` are treated as **inact
 - **Downstream consumers need to know.** A vector doc or graph node shouldn't silently vanish; it should be marked inactive so queries can filter appropriately.
 - **It's reversible.** If the record reappears in the next export (e.g., export filter was wrong), we just flip it back to active.
 
-In the sync summary, disappeared records are counted under `studentsInactivated` / `goalsInactivated`. In production, I'd add an `inactivated_at` timestamp and a `record_status: "inactive"` field.
+In the sync summary, disappeared records are counted under `studentsInactivated` / `goalsInactivated`. Inactivated records are written to the canonical output with `record_status: "inactive"` (students) or `goal_status: "Inactive"` (goals), preserving their `last_modified` timestamp from the previous snapshot.
+
+**Known limitation — reactivation**: The pipeline is stateless (no database between runs). If a student disappears in one run and reappears in the next, they are classified as "created" rather than "reactivated", and the history of their inactive period is lost (the previous output is overwritten). In production, we'd address this by either joining against prior output files or persisting to a database, allowing us to detect returning records by `source_id` and flip them back to active instead of creating duplicates.
 
 ### 4. Vector DB vs knowledge graph — what goes where and why
 
@@ -104,7 +114,21 @@ In the sync summary, disappeared records are counted under `studentsInactivated`
 - **Student → Accommodation**: "which students have extended time?" or "what accommodations does this student have?"
 - These are questions where you need exact relational lookups, not fuzzy semantic similarity
 
-**The split**: if the question is "find me something *similar*," use vectors. If the question is "show me the *exact* relationships," use the graph. Goal *text* goes in vectors; the *fact that student X has goal Y* goes in the graph.
+**The split**: if the question is "find me something *similar*," use vectors. If the question is "show me the *exact* relationships," use the graph. Goal *text* goes in vectors; the *fact that student X has goal Y* goes in the graph. In practice you'd combine them — e.g. use the graph to narrow candidates ("students with extended time") then use vector similarity within that subset ("find a reading goal similar to Ava's").
+
+**What we'd add in production:**
+
+*Vector documents:*
+- Separate fields for Elasticsearch compatibility (goal_text, baseline, student_name as independent searchable fields instead of one combined text string)
+- Explicit field type mappings (keyword vs text vs integer) for efficient filtering and aggregation
+- Inactive record handling — either exclude inactive records from the index or add a status filter so queries default to active records only
+
+*Knowledge graph:*
+- Properties on nodes — student nodes should carry grade, disability, school, status (active/inactive) so you can filter directly in graph queries without joining back to a relational store
+- Properties on edges — timestamps, school year, status so you can do time-scoped traversals ("who was Jordan's caseload last year?")
+- More edge types — Student → School, Student → District, Goal → Goal Area (as a category node for aggregation queries like "how many Math goals district-wide?")
+- Inactive record handling — mark nodes/edges with status so graph queries can filter by active vs inactive
+- Load into Neo4j (or similar) with Cypher LOAD CSV; the current node/edge CSV format maps directly
 
 ### 5. What to generalize after 2–3 more districts
 
@@ -124,7 +148,7 @@ In the sync summary, disappeared records are counted under `studentsInactivated`
 ### 6. What I'd push back on with the district or vendor
 
 - **SIRAS: no stable goal ID.** I'd ask the vendor to add a unique `goal_id` column. Deriving identity from text hashes is fragile — a typo fix changes the ID. This is the single biggest reliability risk in the current integration.
-- **SIRAS: "not-a-date" in DOB.** This suggests the export has no validation. I'd ask: is this a one-off data entry error, or does the system allow free-text dates? If the latter, we need the vendor to enforce date formatting at export time.
+- **SIRAS: "not-a-date" in DOB.** This suggests the export has no validation. The student is still imported (with `dob: null`) since their identity doesn't depend on DOB, but the data quality issue remains. I'd ask: is this a one-off data entry error, or does the system allow free-text dates? If the latter, we need the vendor to enforce date formatting at export time.
 - **Frontline: duplicate IDs in the same batch.** FL-1001 appearing twice with different last names suggests either a data entry error or a merge/split that wasn't properly handled. I'd ask the district to clarify whether this is a name change (expected) or a data corruption (fix at source).
 - **Inconsistent disability labels across sources.** "SLD" vs "Specific Learning Disability" vs "Specific learning disability" — I'd push for the vendor to use IDEA disability category codes or at minimum a controlled vocabulary.
 - **Missing case manager emails.** If we need to notify case managers, we need reliable contact info. I'd ask the district to require email in their IEP system.

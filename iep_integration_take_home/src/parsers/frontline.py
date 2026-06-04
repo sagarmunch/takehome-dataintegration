@@ -2,17 +2,18 @@
 
 import csv
 from pathlib import Path
-from ..models import Student, Goal, ValidationIssue
+from ..models import Student, Goal, ValidationIssue, MalformedRecord
 from ..normalizers import (
     normalize_grade, normalize_disability, normalize_goal_area,
     normalize_accommodations, parse_date, is_valid_email,
 )
 
 
-def parse_students(filepath: Path) -> tuple[list[Student], list[ValidationIssue]]:
+def parse_students(filepath: Path) -> tuple[list[Student], list[ValidationIssue], list[MalformedRecord]]:
     """Parse frontline students CSV into canonical Student records."""
     students = []
     issues = []
+    malformed = []
     seen_ids: dict[str, tuple[int, str, Student]] = {}  # source_id -> (row, timestamp, student)
 
     with open(filepath, newline="", encoding="utf-8") as f:
@@ -30,6 +31,14 @@ def parse_students(filepath: Path) -> tuple[list[Student], list[ValidationIssue]
                     entity_type="student",
                     row=row_num,
                     message=f"Row {row_num}: Missing frontline_student_id for {row.get('first_name', '')} {row.get('last_name', '')}",
+                ))
+                malformed.append(MalformedRecord(
+                    source_system="frontline_like",
+                    entity_type="student",
+                    row=row_num,
+                    reason_code="MISSING_STUDENT_ID",
+                    reason_message=f"Row {row_num}: Missing frontline_student_id for {row.get('first_name', '')} {row.get('last_name', '')}",
+                    raw_data=dict(row),
                 ))
                 continue
 
@@ -77,18 +86,18 @@ def parse_students(filepath: Path) -> tuple[list[Student], list[ValidationIssue]
                     message=f"Row {row_num}: Missing case_manager_email for {row.get('first_name', '')} {row.get('last_name', '')}",
                 ))
 
-            # DOB
+            # DOB — unparseable DOB is a warning, not critical.
+            # The student's identity is source_id, not DOB.
             raw_dob = row.get("dob", "").strip()
             dob = parse_date(raw_dob)
             if raw_dob and dob is None:
                 issues.append(ValidationIssue(
-                    severity="critical",
+                    severity="warning",
                     code="UNPARSEABLE_DOB",
                     entity_type="student",
                     row=row_num,
                     message=f"Row {row_num}: Cannot parse DOB '{raw_dob}'",
                 ))
-                continue
 
             student = Student(
                 canonical_id=f"{district_id}:frontline:{source_id}",
@@ -129,19 +138,20 @@ def parse_students(filepath: Path) -> tuple[list[Student], list[ValidationIssue]
             seen_ids[source_id] = (row_num, timestamp, student)
 
     students = [entry[2] for entry in seen_ids.values()]
-    return students, issues
+    return students, issues, malformed
 
 
-def parse_goals(filepath: Path, valid_student_ids: set[str]) -> tuple[list[Goal], list[ValidationIssue], set[str]]:
+def parse_goals(filepath: Path, valid_student_ids: set[str]) -> tuple[list[Goal], list[ValidationIssue], set[str], list[MalformedRecord]]:
     """Parse frontline goals CSV into canonical Goal records.
 
     Returns:
-        (valid_goals, issues, rejected_ids) — rejected_ids contains goal IDs
-        that were present in the file but failed validation. This is needed so
-        the diff engine doesn't treat them as "disappeared".
+        (valid_goals, issues, rejected_ids, malformed) — rejected_ids contains
+        goal IDs that were present in the file but failed validation. This is
+        needed so the diff engine doesn't treat them as "disappeared".
     """
     goals = []
     issues = []
+    malformed = []
     seen_ids: dict[str, tuple[int, str, Goal]] = {}
     rejected_ids: set[str] = set()
 
@@ -162,6 +172,14 @@ def parse_goals(filepath: Path, valid_student_ids: set[str]) -> tuple[list[Goal]
                     row=row_num,
                     message=f"Row {row_num}: Missing frontline_goal_id",
                 ))
+                malformed.append(MalformedRecord(
+                    source_system="frontline_like",
+                    entity_type="goal",
+                    row=row_num,
+                    reason_code="MISSING_GOAL_ID",
+                    reason_message=f"Row {row_num}: Missing frontline_goal_id",
+                    raw_data=dict(row),
+                ))
                 continue
 
             # Critical: missing goal_text
@@ -175,6 +193,14 @@ def parse_goals(filepath: Path, valid_student_ids: set[str]) -> tuple[list[Goal]
                     message=f"Row {row_num}: Missing goal_text for goal {goal_id}",
                 ))
                 rejected_ids.add(goal_id)
+                malformed.append(MalformedRecord(
+                    source_system="frontline_like",
+                    entity_type="goal",
+                    row=row_num,
+                    reason_code="MISSING_GOAL_TEXT",
+                    reason_message=f"Row {row_num}: Missing goal_text for goal {goal_id}",
+                    raw_data=dict(row),
+                ))
                 continue
 
             # Critical: orphan goal
@@ -187,6 +213,14 @@ def parse_goals(filepath: Path, valid_student_ids: set[str]) -> tuple[list[Goal]
                     message=f"Row {row_num}: Goal {goal_id} references non-existent student {student_id}",
                 ))
                 rejected_ids.add(goal_id)
+                malformed.append(MalformedRecord(
+                    source_system="frontline_like",
+                    entity_type="goal",
+                    row=row_num,
+                    reason_code="ORPHAN_GOAL",
+                    reason_message=f"Row {row_num}: Goal {goal_id} references non-existent student {student_id}",
+                    raw_data=dict(row),
+                ))
                 continue
 
             # Goal area normalization
@@ -240,4 +274,4 @@ def parse_goals(filepath: Path, valid_student_ids: set[str]) -> tuple[list[Goal]
             seen_ids[goal_id] = (row_num, timestamp, goal)
 
     goals = [entry[2] for entry in seen_ids.values()]
-    return goals, issues, rejected_ids
+    return goals, issues, rejected_ids, malformed

@@ -167,5 +167,77 @@
     ],
     "last_modified": "2026-06-01T22:00:00Z",
     "record_status": "active"
+  },
+  {
+    "canonical_id": "0612345:siras:SR-2004",
+    "source_system": "siras_like",
+    "source_id": "SR-2004",
+    "district_id": "0612345",
+    "school_year": "2026-2027",
+    "sis_id": "",
+    "state_id": "ST-3004",
+    "first_name": "Kayden",
+    "last_name": "Brooks",
+    "dob": null,
+    "grade_level": 5,
+    "school_name": "Bayview Elementary",
+    "iep_status": "Active",
+    "primary_disability": "Specific Learning Disability",
+    "case_manager_name": "Sam Rivera",
+    "case_manager_email": "sam.rivera@bayview.example.org",
+    "accommodations": [
+      "Frequent breaks",
+      "Calculator"
+    ],
+    "last_modified": "2026-06-01T22:00:00Z",
+    "record_status": "active"
+  },
+  {
+    "canonical_id": "RIVER_USD:frontline:FL-1005",
+    "source_system": "frontline_like",
+    "source_id": "FL-1005",
+    "district_id": "RIVER_USD",
+    "school_year": "2026-2027",
+    "sis_id": "SIS-7005",
+    "state_id": "ST-9005",
+    "first_name": "Sofia",
+    "last_name": "Reyes",
+    "dob": "2013-11-28",
+    "grade_level": 7,
+    "school_name": "River Bend Middle School",
+    "iep_status": "Active",
+    "primary_disability": "Other Health Impairment",
+    "case_manager_name": "Jordan Lee",
+    "case_manager_email": "jordan.lee@riverusd.org",
+    "accommodations": [
+      "Frequent breaks",
+      "Preferential seating"
+    ],
+    "last_modified": "2026-05-30T09:20:00Z",
+    "record_status": "inactive"
+  },
+  {
+    "canonical_id": "0612345:siras:SR-2002",
+    "source_system": "siras_like",
+    "source_id": "SR-2002",
+    "district_id": "0612345",
+    "school_year": "2026-2027",
+    "sis_id": "",
+    "state_id": "ST-3002",
+    "first_name": "Diego",
+    "last_name": "Ramirez",
+    "dob": "2015-05-11",
+    "grade_level": 6,
+    "school_name": "Bayview Elementary",
+    "iep_status": "Active",
+    "primary_disability": "Specific Learning Disability",
+    "case_manager_name": "Sam Rivera",
+    "case_manager_email": "sam.rivera@bayview.example.org",
+    "accommodations": [
+      "Frequent breaks",
+      "Preferential seating"
+    ],
+    "last_modified": "2026-05-31T22:00:00Z",
+    "record_status": "inactive"
   }
 ]
