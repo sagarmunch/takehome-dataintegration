@@ -177,6 +177,14 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
                     row=row_num,
                     message=f"Row {row_num}: Missing Goal Statement",
                 ))
+                malformed.append(MalformedRecord(
+                    source_system="siras_like",
+                    entity_type="goal",
+                    row=row_num,
+                    reason_code="MISSING_GOAL_TEXT",
+                    reason_message=f"Row {row_num}: Missing Goal Statement",
+                    raw_data=dict(row),
+                ))
                 continue
 
             goal_source_id = _goal_source_id(source_id, goal_num, goal_text)
@@ -188,6 +196,14 @@ def parse_flat_export(filepath: Path) -> tuple[list[Student], list[Goal], list[V
                     entity_type="goal",
                     row=row_num,
                     message=f"Row {row_num}: Duplicate goal {goal_source_id}",
+                ))
+                malformed.append(MalformedRecord(
+                    source_system="siras_like",
+                    entity_type="goal",
+                    row=row_num,
+                    reason_code="DUPLICATE_GOAL_ID",
+                    reason_message=f"Row {row_num}: Duplicate goal {goal_source_id}",
+                    raw_data=dict(row),
                 ))
                 continue
             seen_goal_ids.add(goal_source_id)
